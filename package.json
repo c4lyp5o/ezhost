@@ -2,7 +2,7 @@
 	"name": "ezhost",
 	"private": true,
 	"type": "module",
-	"version": "1.1.0",
+	"version": "1.1.1",
 	"scripts": {
 		"install:client": "cd frontend && bun install",
 		"install:backend": "cd backend && bun install",
