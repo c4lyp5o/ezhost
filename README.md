@@ -192,7 +192,8 @@ You should see ezhost at http://localhost:5000. Its data lives in `./ezhost-data
 ezhost works behind any reverse proxy (Traefik, Caddy, nginx, a cloud load balancer) or none. Point the proxy at port 5000 of the container.
 
 - **HTTPS**: the session cookie is `Secure`, so serve ezhost over HTTPS.
-- **Client IP**: nothing to set. ezhost reads `X-Forwarded-For` only when the connection comes from a private or loopback address, which is where a proxy on the same host or Docker network connects from. Don't publish its port to the internet directly.
+- **Client IP**: nothing to set for a proxy on the same Docker network or LAN. ezhost reads `X-Forwarded-For` from private and loopback peers (`TRUSTED_PROXIES=private`, the default). For a proxy elsewhere, set `TRUSTED_PROXIES` to its address or subnet; `none` turns forwarding headers off. The vault uses the same setting.
+- **Close the port**: with a proxy in front, don't publish port 5000 to the network. Remove `ports:` or bind it to `127.0.0.1`. Otherwise someone can reach ezhost around the proxy and choose their own IP.
 
 ## Our Vault: deployment and security
 
@@ -226,8 +227,9 @@ Run the published image as a second service with `EZHOST_MODE=vault`:
 
 Put an HTTPS reverse proxy in front of port 5097 and keep the host port on loopback.
 Set VAULT_ORIGIN to the exact external origin (required for POST checks behind TLS).
-Set VAULT_TRUSTED_PROXY to the proxy's address; the vault then reads the client from
-`X-Real-IP`. Do not expose this service over plain HTTP.
+The client IP follows `TRUSTED_PROXIES` (default `private`), the same as the public
+app; the old `VAULT_TRUSTED_PROXY` still works for now. Do not expose this service
+over plain HTTP.
 
 Before deployment create the host folder and its inbox subfolder. Mount the parent
 read-only and only inbox read-write (see the example above). The inbox must be
@@ -263,8 +265,8 @@ Directory sizes are not recursively calculated.
 
 Five login attempts per client and thirty globally per five minutes, persisted
 across restarts. Both successful and failed attempts count. Unknown peers share a
-bucket. Forwarded IP headers are ignored unless VAULT_TRUSTED_PROXY exactly matches
-the socket peer; only configure this for a proxy that overwrites X-Real-IP.
+bucket. `X-Forwarded-For` is read only from a trusted proxy (`TRUSTED_PROXIES`),
+walked from the right; `X-Real-IP` is never read.
 Global throttling deliberately trades availability for resistance to distributed
 guessing. Listing/download APIs require a session, reject symlink paths, and have
 no general write operations. Downloads are attachments and no-store.
