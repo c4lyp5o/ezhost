@@ -2,8 +2,11 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-08
+
 ### Changed
 - **One client-IP rule for the app and the vault.** `TRUSTED_PROXIES` (default `private`) names the peers whose `X-Forwarded-For` is read, and the client is the rightmost hop that is not a trusted proxy. ezhost used to take the leftmost entry, which a client behind an appending proxy could choose. The vault no longer reads `X-Real-IP`; `VAULT_TRUSTED_PROXY` still works for now and maps to `TRUSTED_PROXIES`. A malformed value stops the start, and the effective value is logged at startup.
+- `compose.example.yml` is proxy-neutral: the published `:latest` image on a published port, data in `./<app>-data`, no proxy labels. The README's **Run behind a reverse proxy** section covers the rest.
 
 ## [1.1.1] - 2026-12-06
 
