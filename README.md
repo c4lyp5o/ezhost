@@ -169,6 +169,32 @@ curl -X POST http://localhost:3180/api/v1/admin/dirs \
 ✅ Error handling with proper HTTP status codes
 ✅ Mobile-friendly admin UI with dark theme
 
+## Run with Docker Compose
+
+1. Copy the example compose file and the settings file:
+
+   ```bash
+   cp compose.example.yml compose.yml
+   cp .env.example .env
+   ```
+
+2. Set `ADMIN_PASSWORD` in `.env`. It is read only on the first start.
+3. Start it:
+
+   ```bash
+   docker compose up -d
+   ```
+
+You should see ezhost at http://localhost:5000. Its data lives in `./ezhost-data`; back that folder up.
+
+## Run behind a reverse proxy
+
+ezhost works behind any reverse proxy (Traefik, Caddy, nginx, a cloud load balancer) or none. Point the proxy at port 5000 of the container.
+
+- **HTTPS**: the session cookie is `Secure`, so serve ezhost over HTTPS.
+- **Client IP**: nothing to set for a proxy on the same Docker network or LAN. ezhost reads `X-Forwarded-For` from private and loopback peers (`TRUSTED_PROXIES=private`, the default). For a proxy elsewhere, set `TRUSTED_PROXIES` to its address or subnet; `none` turns forwarding headers off. The vault uses the same setting.
+- **Close the port**: with a proxy in front, don't publish port 5000 to the network. Remove `ports:` or bind it to `127.0.0.1`. Otherwise someone can reach ezhost around the proxy and choose their own IP.
+
 ## Our Vault: deployment and security
 
 A separate ezhost instance: EZHOST_MODE=vault selects a separate route tree.
@@ -176,16 +202,37 @@ The existing public routes are not registered. Start with backend/start.js;
 backend/index.js remains the public-only entry for existing callers.
 
 ### Container
-Build: docker compose -f compose.vault.yml build
-Deployment is NOT performed automatically. The example binds loopback port 5097;
-an HTTPS reverse proxy must forward to it. Adapt the routing to the real proxy.
+Run the published image as a second service with `EZHOST_MODE=vault`:
+
+```yaml
+  vault:
+    image: ghcr.io/c4lyp5o/ezhost:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5097:5000"
+    environment:
+      EZHOST_MODE: vault
+      PUBLIC_DIR: /vault
+      VAULT_INBOX: /vault/inbox
+      EZHOST_DB: /data/vault.sqlite
+      VAULT_ORIGIN: https://vault.example.com
+    volumes:
+      - /path/to/folder:/vault:ro
+      - /path/to/folder/inbox:/vault/inbox
+      - ./vault-data:/data
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+```
+
+Put an HTTPS reverse proxy in front of port 5097 and keep the host port on loopback.
 Set VAULT_ORIGIN to the exact external origin (required for POST checks behind TLS).
-Do not expose this service over plain HTTP. The home deployment uses
-https://test.calypso.dedyn.io through Traefik on traefik_default; compose includes
-the router labels. The host port remains loopback-only.
+The client IP follows `TRUSTED_PROXIES` (default `private`), the same as the public
+app; the old `VAULT_TRUSTED_PROXY` still works for now. Do not expose this service
+over plain HTTP.
 
 Before deployment create the host folder and its inbox subfolder. Mount the parent
-read-only and only inbox read-write (see compose.vault.yml). The inbox must be
+read-only and only inbox read-write (see the example above). The inbox must be
 writable by container uid 1000. Set VAULT_INBOX=/vault/inbox. Authentication state
 uses a dedicated volume. Back it up privately: it contains the TOTP seed and sessions.
 The folder and DB are not encrypted at rest. Host writers are trusted; do not allow
@@ -194,7 +241,7 @@ kernel-level sandbox against a hostile local writer).
 
 ### Private enrollment
 On the new container, run:
-docker compose -f compose.vault.yml exec -e VAULT_QR_PATH=/data/enroll.svg vault bun vault-setup.js
+docker compose exec -e VAULT_QR_PATH=/data/enroll.svg vault bun vault-setup.js
 
 Successful private QR creation activates enrollment immediately; no confirmation
 command is needed. Retrieve the file privately, scan it with an authenticator,
@@ -218,8 +265,8 @@ Directory sizes are not recursively calculated.
 
 Five login attempts per client and thirty globally per five minutes, persisted
 across restarts. Both successful and failed attempts count. Unknown peers share a
-bucket. Forwarded IP headers are ignored unless VAULT_TRUSTED_PROXY exactly matches
-the socket peer; only configure this for a proxy that overwrites X-Real-IP.
+bucket. `X-Forwarded-For` is read only from a trusted proxy (`TRUSTED_PROXIES`),
+walked from the right; `X-Real-IP` is never read.
 Global throttling deliberately trades availability for resistance to distributed
 guessing. Listing/download APIs require a session, reject symlink paths, and have
 no general write operations. Downloads are attachments and no-store.
@@ -227,7 +274,7 @@ no general write operations. Downloads are attachments and no-store.
 ### Display the existing QR privately
 Vault startup logs contain only the private SVG path (if retained) and this command:
 
-`docker compose -f compose.vault.yml exec vault bun vault-setup.js --show`
+`docker compose exec vault bun vault-setup.js --show`
 
 Run from the repository over your private SSH terminal. It renders the existing
 seed as a terminal QR without changing enrollment or replay state. It refuses

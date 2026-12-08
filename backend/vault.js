@@ -1,4 +1,5 @@
 import { Elysia } from "elysia";
+import { clientIp } from "./clientIp.js";
 import { Database } from "bun:sqlite";
 import { randomBytes, createHash } from "node:crypto";
 import { chmodSync, lstatSync, readdirSync, realpathSync } from "node:fs";
@@ -6,7 +7,7 @@ import path from "node:path";
 import * as OTPAuth from "otpauth";
 import { saveInboxUpload } from "./services/vault-upload";
 
-export function createVault({ dbPath, root, dist, secure = true, trustedProxy = "", origin = "", inbox = "" }) {
+export function createVault({ dbPath, root, dist, secure = true, origin = "", inbox = "" }) {
 	const db = new Database(dbPath, { create: true });
 	if (dbPath !== ":memory:") chmodSync(dbPath, 0o600);
 	db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS enrollment (id INTEGER PRIMARY KEY, secret TEXT NOT NULL, confirmed INTEGER DEFAULT 0, lastStep INTEGER DEFAULT -1); CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, expires INTEGER); CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, count INTEGER, until INTEGER);");
@@ -55,8 +56,7 @@ export function createVault({ dbPath, root, dist, secure = true, trustedProxy = 
 				set.status = 403; return { success: false };
 			}
 			if (url.pathname === "/api/v1/vault/login") {
-				const peer = server?.requestIP(request)?.address || "unknown";
-				const ip = trustedProxy && peer === trustedProxy ? request.headers.get("x-real-ip") || peer : peer;
+				const ip = clientIp(request, server) ?? "unknown";
 				if (!allowed("global", 30) || !allowed(hash(ip), 5)) { set.status = 429; set.headers["Retry-After"] = "300"; return { success: false }; }
 			}
 			if (url.pathname.startsWith("/api/") && !["/api/v1/vault/login", "/api/v1/vault/status", "/api/v1/healthcheck"].includes(url.pathname)) {
