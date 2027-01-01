@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Dependencies updated.
+
 ## [1.2.0] - 2026-12-08
 
 ### Changed
