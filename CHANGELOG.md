@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.1] - 2027-01-01
+
 ### Changed
 - Dependencies updated.
 
